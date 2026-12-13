@@ -98,8 +98,9 @@ the version.
     The extension talks to that server through a native messaging host on your
     own machine. Nothing leaves your computer by way of Yoke.
 
-    The extension does nothing on its own. With no client connected it sits idle:
-    there is no popup, no button, and no background activity.
+    The extension does nothing on its own. With no client connected it sits idle,
+    with no background activity. Its toolbar popup only shows whether the local
+    server is connected and lets you name the profile.
 
     BEFORE YOU INSTALL
 
