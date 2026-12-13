@@ -4,6 +4,9 @@
 // regress quietly: a client parses the former, and the latter is what keeps a
 // session token out of a tab listing.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 // Imports the built output on purpose: the artifact that ships is the one
@@ -69,4 +72,22 @@ test('a wrapper scheme shows only its scheme, since its path can be another url'
   assert.equal(shownUrl('blob:https://example.com/uuid'), 'blob:');
   assert.equal(shownUrl('chrome://newtab/'), 'chrome:');
   assert.equal(shownUrl('not a url'), '(unparseable url)');
+});
+
+test('file_upload refuses a path before it reaches the browser', async () => {
+  const call = (paths: unknown) => handle({
+    method: 'tools/call',
+    params: { name: 'file_upload', arguments: { tab_id: 1, paths } },
+  }) as Promise<{ isError?: boolean; content: Array<{ text: string }> }>;
+
+  const relative = await call(['cv.pdf']);
+  assert.equal(relative.isError, true);
+  assert.match(relative.content[0]?.text ?? '', /not an absolute path/);
+
+  const folder = mkdtempSync(join(homedir(), '.yoke-test-'));
+  const secret = join(folder, 'key');
+  writeFileSync(secret, 'x');
+  const hidden = await call([secret]).finally(() => rmSync(folder, { recursive: true, force: true }));
+  assert.equal(hidden.isError, true);
+  assert.match(hidden.content[0]?.text ?? '', /hidden file or folder/);
 });

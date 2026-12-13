@@ -155,6 +155,12 @@ export interface Operations {
     result: { tabId: number; dx: number; dy: number };
   };
 
+  /** Paths arrive vetted by the server; with no ref or selector, the page's only file input. */
+  uploadFiles: {
+    args: { tabId: number; paths: string[]; ref?: string; selector?: string };
+    result: { tabId: number; target: string; files: string[] };
+  };
+
   /** Console messages seen since this tab was first attached to. */
   consoleMessages: {
     args: { tabId: number; limit?: number };

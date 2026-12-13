@@ -50,7 +50,7 @@ silently clicked.
 | See | `list_browsers`, `list_tabs`, `list_tab_groups` |
 | Move | `open_tab`, `navigate`, `close_tab` |
 | Read | `get_page_text`, `read_page`, `find`, `screenshot` |
-| Act | `click`, `type_text`, `press_key`, `scroll`, `run_javascript` |
+| Act | `click`, `type_text`, `press_key`, `scroll`, `file_upload`, `run_javascript` |
 | Diagnose | `read_console`, `read_network`, `release_tab` |
 | Label | `group_tabs`, `ungroup_tabs` |
 
@@ -86,6 +86,13 @@ concluding the user is signed out.
 - **Reading a page too early returns little,** which looks like failure rather
   than impatience. Check for the content you expect before concluding a page is
   empty.
+- **Never click a file input or an upload button.** That opens Chrome's native
+  file dialog, which no tool can close. Call `file_upload` with absolute paths
+  and the input's ref (`read_page` lists file inputs as role `file`, hidden ones
+  included) or a CSS selector. It refuses hidden files and folders, and paths
+  outside home and temp. If it says file access is off, ask the user to turn on
+  "Allow access to file URLs" for Yoke at `chrome://extensions`. A site that only
+  creates its input on click needs that click first, then `file_upload`.
 - `run_javascript` returns a thrown error as the result rather than as a
   transport failure, so check the value.
 

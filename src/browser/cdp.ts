@@ -361,3 +361,11 @@ export async function scrollBy(tabId: number, point: Point, dx: number, dy: numb
     deltaY: dy,
   });
 }
+
+export async function setFileInputFiles(tabId: number, selector: string, paths: string[]): Promise<void> {
+  await attach(tabId);
+  const { root } = await send<{ root: { nodeId: number } }>(tabId, 'DOM.getDocument', { depth: 0 });
+  const { nodeId } = await send<{ nodeId: number }>(tabId, 'DOM.querySelector', { nodeId: root.nodeId, selector });
+  if (nodeId === 0) { throw new Error('the file input left the page before the files could be set'); }
+  await send(tabId, 'DOM.setFileInputFiles', { nodeId, files: paths });
+}
