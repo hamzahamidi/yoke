@@ -172,45 +172,41 @@ export interface MarkedInput {
 
 export function markFileInput(ref: string | null, selector: string | null, mark: string, count: number): MarkedInput {
   const describe = (node: Element): string => {
-    const id = node.id ? `#${node.id}` : '';
+    const id = node.id ? '#' + node.id : '';
     const name = node.getAttribute('name');
-    return `input[type=file]${id}${name ? `[name=${name}]` : ''}`;
+    return 'input[type=file]' + id + (name ? '[name=' + name + ']' : '');
   };
-  let element: Element | null | undefined;
-  if (ref !== null) {
-    element = (window as unknown as { __yokeRefs?: Map<string, Element> }).__yokeRefs?.get(ref);
-    if (!element) { return { error: `${ref} is not on this page any more. Call read_page again.` }; }
-  } else if (selector !== null) {
-    try { element = document.querySelector(selector); } catch {
-      return { error: `${JSON.stringify(selector)} is not a valid CSS selector.` };
-    }
-    if (!element) { return { error: `nothing on the page matches ${JSON.stringify(selector)}.` }; }
-  } else {
-    const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
-    if (inputs.length !== 1) {
-      return {
-        error: inputs.length === 0
-          ? 'this page has no file input. Some sites create one only when their upload button is clicked: click it, then retry.'
-          : `this page has ${inputs.length} file inputs (${inputs.map(describe).join(', ')}). Name one with ref or selector.`,
-      };
-    }
-    element = inputs[0];
+  const registry = (window as unknown as { __yokeRefs?: Map<string, Element> }).__yokeRefs;
+  const lookup = (): Element[] => {
+    if (ref !== null) { return [registry?.get(ref)].filter((node): node is Element => node !== undefined); }
+    if (selector !== null) { return [document.querySelector(selector)].filter((node): node is Element => node !== null); }
+    return Array.from(document.querySelectorAll('input[type="file"]'));
+  };
+  let candidates: Element[];
+  try { candidates = lookup(); } catch { return { error: `${JSON.stringify(selector)} is not a valid CSS selector.` }; }
+
+  const [element] = candidates;
+  if (ref !== null && element === undefined) { return { error: `${ref} is not on this page any more. Call read_page again.` }; }
+  if (selector !== null && element === undefined) { return { error: `nothing on the page matches ${JSON.stringify(selector)}.` }; }
+  if (element === undefined) {
+    return { error: 'this page has no file input in its document. Inputs inside an iframe or a shadow root, and ones a site creates only when its button is clicked, are out of reach.' };
   }
-  if (!element || element.tagName.toLowerCase() !== 'input' || (element as HTMLInputElement).type !== 'file') {
-    return { error: `${element ? element.tagName.toLowerCase() : 'that element'} is not an <input type="file">.` };
+  if (candidates.length > 1) {
+    return { error: `this page has ${candidates.length} file inputs (${candidates.map(describe).join(', ')}). Name one with ref or selector.` };
   }
   const input = element as HTMLInputElement;
-  if (input.disabled) { return { error: `${describe(input)} is disabled.` }; }
-  if (count > 1 && !input.multiple) {
-    return { error: `${describe(input)} takes one file, and ${count} were given.` };
+  if (input.tagName.toLowerCase() !== 'input' || input.type !== 'file') {
+    return { error: `${input.tagName.toLowerCase()} is not an <input type="file">.` };
   }
-  input.setAttribute('data-yoke-upload', mark);
+  if (input.disabled) { return { error: `${describe(input)} is disabled.` }; }
+  if (count > 1 && !input.multiple) { return { error: `${describe(input)} takes one file, and ${count} were given.` }; }
+  input.dataset['yokeUpload'] = mark;
   return { target: describe(input) };
 }
 
 export function unmarkFileInput(mark: string): string[] {
-  const input = document.querySelector(`input[data-yoke-upload="${mark}"]`) as HTMLInputElement | null;
+  const input = document.querySelector<HTMLInputElement>(`input[data-yoke-upload="${mark}"]`);
   if (!input) { return []; }
-  input.removeAttribute('data-yoke-upload');
+  delete input.dataset['yokeUpload'];
   return Array.from(input.files ?? []).map((file) => file.name);
 }

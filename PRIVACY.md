@@ -61,7 +61,7 @@ Almost nothing, and nothing that outlives the browser:
 you had picked them yourself. Chrome reads the files directly, and Yoke never
 copies, stores or transmits their contents. It works only when you turn on
 "Allow access to file URLs" for Yoke, and the MCP server refuses hidden files
-and folders (such as `~/.ssh`) and anything outside your home and temp folders
+and folders (such as `~/.ssh`), `~/Library`, and anything outside your home and temp folders
 unless you configure other folders.
 
 The values of password fields are deliberately excluded from what Yoke reports

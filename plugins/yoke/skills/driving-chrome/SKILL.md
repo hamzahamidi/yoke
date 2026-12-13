@@ -89,10 +89,11 @@ concluding the user is signed out.
 - **Never click a file input or an upload button.** That opens Chrome's native
   file dialog, which no tool can close. Call `file_upload` with absolute paths
   and the input's ref (`read_page` lists file inputs as role `file`, hidden ones
-  included) or a CSS selector. It refuses hidden files and folders, and paths
-  outside home and temp. If it says file access is off, ask the user to turn on
-  "Allow access to file URLs" for Yoke at `chrome://extensions`. A site that only
-  creates its input on click needs that click first, then `file_upload`.
+  included) or a CSS selector. It refuses hidden files and folders, `~/Library`,
+  and paths outside home and temp. If it says file access is off, ask the user to
+  turn on "Allow access to file URLs" for Yoke at `chrome://extensions`. An input
+  inside an iframe or a shadow root, or one a site creates only when its button
+  is clicked, is out of reach: hand that upload to the user.
 - `run_javascript` returns a thrown error as the result rather than as a
   transport failure, so check the value.
 

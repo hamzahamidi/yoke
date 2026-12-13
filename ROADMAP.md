@@ -75,7 +75,7 @@ Non-goals: no new tools. A release that narrows permissions and adds surface at 
 Theme: the operations a caller currently has to work around, and the ones with no workaround at all.
 
 - `form_input`: set a `select`, read a checkbox back, drive a native control that a click cannot reach.
-- `file_upload` through `DOM.setFileInputFiles` shipped early, in 0.1.12, because it had no workaround: clicking a file input opens an OS picker nothing can dismiss. It needs the per-extension file access toggle rather than a new manifest permission, so the 0.2.0 permission work is unchanged. Inputs a site creates only on click still need that click first; intercepting the file chooser is not done.
+- `file_upload` through `DOM.setFileInputFiles` shipped early, in 0.1.12, because it had no workaround: clicking a file input opens an OS picker nothing can dismiss. It needs the per-extension file access toggle rather than a new manifest permission, so the 0.2.0 permission work is unchanged. Out of reach: inputs inside an iframe or a shadow root, and inputs a site creates only on click, which would need the file chooser intercepted.
 - The four items from the list above: `focus_tab`, moving a tab between windows, `get_page_html`, and the separated grants if 0.2.0 leaves them.
 - `press_key` past its eight named keys, with modifiers. Back and forward. Hover.
 - Elements inside a shadow root, which the snapshot cannot currently see.

@@ -251,9 +251,10 @@ export const TOOLS = [
       + 'this: that opens a native dialog no tool can close. Name the input by ref from read_page '
       + '(which lists file inputs with role file, hidden ones included) or by CSS selector; with '
       + 'neither, the page must have exactly one. Paths are absolute, and only regular files under '
-      + 'the home or temp folder qualify, never one inside a hidden folder such as ~/.ssh '
+      + 'the home or temp folder qualify, never one inside a hidden folder such as ~/.ssh or in ~/Library '
       + '(YOKE_UPLOAD_ROOTS on the server changes the folders). Needs "Allow access to file URLs" '
-      + 'on for the Yoke extension at chrome://extensions.',
+      + 'on for the Yoke extension at chrome://extensions. Inputs inside an iframe or a shadow root, '
+      + 'or created only when a button is clicked, are out of reach.',
     inputSchema: {
       type: 'object',
       required: ['tab_id', 'paths'],

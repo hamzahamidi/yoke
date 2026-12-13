@@ -223,8 +223,8 @@ Any tool that acts on an existing tab requires an explicit `tab_id` obtained fro
 
 Chrome reads the files itself, so their contents never pass through the MCP connection. Two rules apply before anything reaches the browser:
 
-1. Chrome refuses the call unless "Allow access to file URLs" is on for Yoke. Turn it on in the extension's Details page at `chrome://extensions`. A store install starts with it off.
-2. The MCP server accepts absolute paths to regular files under your home folder or the system temp folder, after resolving symlinks. It refuses any path that is, or sits inside, a hidden file or folder such as `~/.ssh` or `.env`. Set `YOKE_UPLOAD_ROOTS` in the server's environment to a list of folders, separated like `PATH`, to replace the home and temp defaults.
+1. Chrome refuses the call unless "Allow access to file URLs" is on for Yoke. Turn it on in the extension's Details page at `chrome://extensions`. Chrome leaves it off for a store install until you do.
+2. The MCP server accepts absolute paths to regular files under your home folder or the system temp folder, after resolving symlinks. It refuses any path that is, or sits inside, a hidden file or folder such as `~/.ssh` or `.env`, and anything under `~/Library` or `~/AppData`, where keychains, cookies and saved logins live. Set `YOKE_UPLOAD_ROOTS` in the server's environment to a list of folders, separated like `PATH`, to replace the home and temp defaults.
 
 ### Several Chrome profiles
 
@@ -305,7 +305,8 @@ From a checkout that has not been linked, replace `yoke` with `node dist/cli.js`
 5. Element references expire after navigation or a page render. Console and network history starts when yoke first attaches to that tab, not before.
 6. Screenshots capture the page viewport, not browser chrome such as the address bar or tab strip.
 7. Two different browsers that both run the extension, such as Chrome and Brave, number their tabs independently. A tab id both report is refused rather than routed, because it cannot be sent to both. Two profiles of the same Chrome never collide.
-8. Chrome's internal pages cannot be read or driven. Neither can the Chrome Web Store or the extensions gallery: Chrome refuses both `chrome.scripting` and `chrome.debugger` there, so no extension can automate them, including this one. Editing the store listing is therefore manual. Releases reach the store through its API from CI, as described in `docs/store-listing.md`.
+8. `file_upload` reaches file inputs in the top document only. An input inside an iframe or a shadow root, or one a site creates only when its upload button is clicked, cannot be filled.
+9. Chrome's internal pages cannot be read or driven. Neither can the Chrome Web Store or the extensions gallery: Chrome refuses both `chrome.scripting` and `chrome.debugger` there, so no extension can automate them, including this one. Editing the store listing is therefore manual. Releases reach the store through its API from CI, as described in `docs/store-listing.md`.
 
 ## Uninstall
 

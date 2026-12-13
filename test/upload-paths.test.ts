@@ -54,3 +54,16 @@ test('YOKE_UPLOAD_ROOTS replaces the default folders and drops ones that do not 
   assert.deepEqual(roots, [outside]);
   assert.ok(uploadRoots({}).length > 0);
 });
+
+test('application data under home is refused, but a deeper root inside it is still usable', () => {
+  const { root } = sandbox();
+  mkdirSync(join(root, 'Library', 'Cookies'), { recursive: true });
+  writeFileSync(join(root, 'Library', 'Cookies', 'Cookies.binarycookies'), 'x');
+  mkdirSync(join(root, 'AppData', 'Local', 'Temp'), { recursive: true });
+  writeFileSync(join(root, 'AppData', 'Local', 'Temp', 'shot.png'), 'png');
+  assert.throws(
+    () => vetUploadPaths([join(root, 'Library', 'Cookies', 'Cookies.binarycookies')], [root], root),
+    /keychains, cookies and saved logins/);
+  const temp = join(root, 'AppData', 'Local', 'Temp');
+  assert.deepEqual(vetUploadPaths([join(temp, 'shot.png')], [root, temp], root), [join(temp, 'shot.png')]);
+});
