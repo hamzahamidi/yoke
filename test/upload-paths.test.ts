@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { RefusedPath, uploadRoots, vetUploadPaths } from '../dist/upload-paths.js';
 
 function sandbox(): { root: string; outside: string } {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'yoke-upload-')));
+  const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'yoke-upload-')));
   const root = join(base, 'root');
   const outside = join(base, 'outside');
   mkdirSync(join(root, 'docs'), { recursive: true });

@@ -71,5 +71,6 @@ export function vetUploadPaths(
     throw new RefusedPath('paths must be a non-empty array of absolute file paths');
   }
   const roots = given.map((root) => resolved(root) ?? root);
-  return paths.map((path: unknown) => vetOne(path, roots, home));
+  const realHome = home === undefined ? undefined : resolved(home) ?? home;
+  return paths.map((path: unknown) => vetOne(path, roots, realHome));
 }
