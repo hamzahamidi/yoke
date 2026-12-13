@@ -57,6 +57,13 @@ Almost nothing, and nothing that outlives the browser:
 - No cookies, credentials, passwords, form values or browsing history are
   recorded or persisted anywhere by Yoke.
 
+`file_upload` sends local files to a page you name, which then has them as if
+you had picked them yourself. Chrome reads the files directly, and Yoke never
+copies, stores or transmits their contents. It works only when you turn on
+"Allow access to file URLs" for Yoke, and the MCP server refuses hidden files
+and folders (such as `~/.ssh`), `~/Library`, and anything outside your home and temp folders
+unless you configure other folders.
+
 The values of password fields are deliberately excluded from what Yoke reports
 about a page. The field is described so a client can type into it; its contents
 are not returned.
@@ -82,7 +89,7 @@ page can tell a caller that asks.
 | `tabGroups` | Put the tabs it drives into one visible group, so you can see what is under automation. |
 | `nativeMessaging` | Talk to the local host, which is the only way an extension can reach a program on your machine. |
 | `scripting` | Read page text and describe interactive elements. |
-| `debugger` | Send input a page cannot distinguish from yours, and capture background tabs. An extension has no other route to either. |
+| `debugger` | Send input a page cannot distinguish from yours, set files on a file input, and capture background tabs. An extension has no other route to any of them. |
 | `<all_urls>` | Allow the above on whichever site you ask it to work on, rather than a fixed list. |
 
 Attaching the debugger makes Chrome display its own notification that the browser

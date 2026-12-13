@@ -363,3 +363,121 @@ test('typing and pressing a key can focus a fresh page reference first', async (
   await settle();
   assert.deepEqual(port.responses.at(-1), { id: 2, ok: true, data: { tabId: 88, key: 'Escape' } });
 });
+
+test('uploadFiles needs file access, then sets files on the marked input and reads them back', async () => {
+  const fake = await load();
+  const port = fake.ports[0];
+  assert.ok(port);
+  const chrome = (globalThis as unknown as { chrome: Record<string, any> }).chrome;
+  let allowed = false;
+  chrome['extension'] = { isAllowedFileSchemeAccess: async () => allowed };
+  const sent: Array<[string, any]> = [];
+  chrome['debugger'].sendCommand = async (_target: unknown, method: string, params?: any) => {
+    sent.push([method, params]);
+    if (method === 'DOM.getDocument') { return { root: { nodeId: 1 } }; }
+    if (method === 'DOM.querySelector') { return { nodeId: 9 }; }
+    return {};
+  };
+  const scripts: unknown[][] = [];
+  chrome['scripting'].executeScript = async (details: { args: unknown[] }) => {
+    scripts.push(details.args);
+    return scripts.length % 2 === 1 ? [{ result: { target: 'input[type=file]#cv' } }] : [{ result: ['cv.pdf'] }];
+  };
+
+  port.onMessage.fire({ id: 1, op: 'uploadFiles', args: { tabId: 90, paths: ['/home/a/cv.pdf'] } });
+  await settle();
+  const refused = port.responses.at(-1) as { ok: boolean; error: string };
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /Allow access to file URLs/);
+
+  allowed = true;
+  port.onMessage.fire({ id: 2, op: 'uploadFiles', args: { tabId: 90, selector: '#cv', paths: ['/home/a/cv.pdf'] } });
+  for (let turn = 0; turn < 5; turn += 1) { await settle(); }
+  assert.deepEqual(port.responses.at(-1), {
+    id: 2, ok: true, data: { tabId: 90, target: 'input[type=file]#cv', files: ['cv.pdf'] },
+  });
+  const mark = scripts[0]?.[2] as string;
+  assert.deepEqual(scripts[0], [null, '#cv', mark, 1]);
+  assert.deepEqual(scripts[1], [mark]);
+  const setFiles = sent.find(([method]) => method === 'DOM.setFileInputFiles');
+  assert.deepEqual(setFiles?.[1], { nodeId: 9, files: ['/home/a/cv.pdf'] });
+  assert.equal(sent.find(([method]) => method === 'DOM.querySelector')?.[1].selector, `input[data-yoke-upload="${mark}"]`);
+});
+
+test('uploadFiles passes on what the page says is wrong with the target', async () => {
+  const fake = await load();
+  const port = fake.ports[0];
+  assert.ok(port);
+  const chrome = (globalThis as unknown as { chrome: Record<string, any> }).chrome;
+  chrome['extension'] = { isAllowedFileSchemeAccess: async () => true };
+  chrome['scripting'].executeScript = async () => [{ result: { error: 'this page has no file input.' } }];
+
+  port.onMessage.fire({ id: 1, op: 'uploadFiles', args: { tabId: 91, paths: ['/home/a/cv.pdf'] } });
+  for (let turn = 0; turn < 3; turn += 1) { await settle(); }
+  assert.deepEqual(port.responses.at(-1), { id: 1, ok: false, error: 'this page has no file input.' });
+});
+
+interface FakeInput {
+  tagName: string;
+  type: string;
+  id: string;
+  disabled: boolean;
+  multiple: boolean;
+  dataset: Record<string, string>;
+  files: Array<{ name: string }>;
+  getAttribute(name: string): string | null;
+}
+
+function fakeInput(overrides: Partial<FakeInput> & { name?: string } = {}): FakeInput {
+  const { name, ...rest } = overrides;
+  return {
+    tagName: 'INPUT', type: 'file', id: '', disabled: false, multiple: false, dataset: {}, files: [],
+    getAttribute: (attribute) => (attribute === 'name' ? name ?? null : null),
+    ...rest,
+  };
+}
+
+function fakePage(inputs: FakeInput[], refs: Record<string, FakeInput> = {}, bySelector: Record<string, FakeInput> = {}): void {
+  const scope = globalThis as unknown as Record<string, unknown>;
+  scope['window'] = { __yokeRefs: new Map(Object.entries(refs)) };
+  scope['document'] = {
+    querySelectorAll: () => inputs,
+    querySelector: (selector: string) => {
+      if (selector === '##') { throw new SyntaxError('bad'); }
+      const mark = /data-yoke-upload="([^"]+)"/.exec(selector)?.[1];
+      if (mark !== undefined) { return inputs.find((input) => input.dataset['yokeUpload'] === mark) ?? null; }
+      return bySelector[selector] ?? null;
+    },
+  };
+}
+
+test('markFileInput finds the one file input, marks it, and unmarkFileInput reads its files back', async () => {
+  const { markFileInput, unmarkFileInput } = await import('../extension/browser/snapshot.js');
+  const solo = fakeInput({ id: 'cv', name: 'resume', multiple: true });
+  fakePage([solo]);
+  assert.deepEqual(markFileInput(null, null, 'm1', 2), { target: 'input[type=file]#cv[name=resume]' });
+  assert.equal(solo.dataset['yokeUpload'], 'm1');
+  solo.files = [{ name: 'a.pdf' }, { name: 'b.pdf' }];
+  assert.deepEqual(unmarkFileInput('m1'), ['a.pdf', 'b.pdf']);
+  assert.equal(solo.dataset['yokeUpload'], undefined);
+  assert.deepEqual(unmarkFileInput('gone'), []);
+});
+
+test('markFileInput explains every way the target can be wrong', async () => {
+  const { markFileInput } = await import('../extension/browser/snapshot.js');
+  const one = fakeInput({ id: 'one' });
+  const two = fakeInput({ id: 'two' });
+  const button = fakeInput({ tagName: 'BUTTON', type: 'submit' });
+  const off = fakeInput({ disabled: true });
+  fakePage([one, two], { e1: one, e2: button as FakeInput }, { '#off': off });
+
+  assert.match(markFileInput(null, null, 'm', 1).error ?? '', /2 file inputs \(input\[type=file\]#one, input\[type=file\]#two\)/);
+  assert.match(markFileInput('e9', null, 'm', 1).error ?? '', /e9 is not on this page any more/);
+  assert.match(markFileInput(null, '#none', 'm', 1).error ?? '', /nothing on the page matches "#none"/);
+  assert.match(markFileInput(null, '##', 'm', 1).error ?? '', /"##" is not a valid CSS selector/);
+  assert.match(markFileInput('e2', null, 'm', 1).error ?? '', /button is not an <input type="file">/);
+  assert.match(markFileInput(null, '#off', 'm', 1).error ?? '', /is disabled/);
+  assert.match(markFileInput('e1', null, 'm', 2).error ?? '', /takes one file, and 2 were given/);
+  fakePage([]);
+  assert.match(markFileInput(null, null, 'm', 1).error ?? '', /no file input in its document/);
+});

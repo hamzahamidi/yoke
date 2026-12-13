@@ -18,9 +18,10 @@ import {
 } from './browsers.js';
 import type { ResultOf } from './protocol.js';
 import { ask, ExtensionUnavailable, NOT_CONNECTED } from './socket-client.js';
+import { RefusedPath, vetUploadPaths } from './upload-paths.js';
 
 export const SERVER_NAME = 'yoke';
-export const SERVER_VERSION = '0.1.11';
+export const SERVER_VERSION = '0.1.12';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 /**
@@ -239,6 +240,29 @@ export const TOOLS = [
         dy: { type: 'number', default: 400, description: 'Positive scrolls down.' },
         dx: { type: 'number', default: 0 },
         ref: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'file_upload',
+    description:
+      'Put local files into a file input, as if they were picked in the OS dialog, and fire the '
+      + 'change event the page listens for. Never click a file input or an upload button to do '
+      + 'this: that opens a native dialog no tool can close. Name the input by ref from read_page '
+      + '(which lists file inputs with role file, hidden ones included) or by CSS selector; with '
+      + 'neither, the page must have exactly one. Paths are absolute, and only regular files under '
+      + 'the home or temp folder qualify, never one inside a hidden folder such as ~/.ssh or in ~/Library '
+      + '(YOKE_UPLOAD_ROOTS on the server changes the folders). Needs "Allow access to file URLs" '
+      + 'on for the Yoke extension at chrome://extensions. Inputs inside an iframe or a shadow root, '
+      + 'or created only when a button is clicked, are out of reach.',
+    inputSchema: {
+      type: 'object',
+      required: ['tab_id', 'paths'],
+      properties: {
+        tab_id: { type: 'number' },
+        paths: { type: 'array', items: { type: 'string' }, description: 'Absolute paths to the files.' },
+        ref: { type: 'string', description: 'The file input, from read_page.' },
+        selector: { type: 'string', description: 'A CSS selector for the file input, when it has no ref.' },
       },
     },
   },
@@ -797,6 +821,37 @@ async function handleToolReleaseTab(name: string, args: Record<string, unknown>)
   return undefined;
 }
 
+async function handleToolFileUpload(name: string, args: Record<string, unknown>): Promise<ToolResult | undefined> {
+  if (name !== 'file_upload') { return undefined; }
+  let paths: string[];
+  try { paths = vetUploadPaths(args['paths']); } catch (error_) {
+    if (error_ instanceof RefusedPath) { return failed(error_.message); }
+    throw error_;
+  }
+  const ref = optionalStringArgument(args, 'ref');
+  const selector = optionalStringArgument(args, 'selector');
+  try {
+    const set = await askTab('uploadFiles', {
+      tabId: asTabId(args['tab_id']),
+      paths,
+      ...(ref === undefined ? {} : { ref }),
+      ...(selector === undefined ? {} : { selector }),
+    }, { timeoutMs: 30_000 });
+    if (set.files.length === 0) {
+      return failed(`Sent ${paths.length} file(s) to ${set.target}, but it reads back empty.`);
+    }
+    return text(`${set.target} now holds ${set.files.length} file(s): ${set.files.join(', ')}.`);
+  } catch (error_) {
+    if (error_ instanceof Error && /unknown op uploadFiles/.test(error_.message)) {
+      return failed(
+        `The Yoke extension in this browser predates file_upload, which needs ${SERVER_VERSION} or later. `
+        + 'Update it at chrome://extensions, or wait for the Chrome Web Store to deliver it.');
+    }
+    if (error_ instanceof Error && !(error_ instanceof ExtensionUnavailable)) { return failed(error_.message); }
+    throw error_;
+  }
+}
+
 const toolHandlers: Record<string, (name: string, args: Record<string, unknown>) => Promise<ToolResult | undefined>> = {
   'list_browsers': handleToolListBrowsers,
   'list_tabs': handleToolListTabs,
@@ -811,6 +866,7 @@ const toolHandlers: Record<string, (name: string, args: Record<string, unknown>)
   'type_text': handleToolTypeText,
   'press_key': handleToolPressKey,
   'scroll': handleToolScroll,
+  'file_upload': handleToolFileUpload,
   'screenshot': handleToolScreenshot,
   'run_javascript': handleToolRunJavascript,
   'read_console': handleToolReadConsole,

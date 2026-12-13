@@ -15,9 +15,11 @@
 import type { GroupInfo, Operations, Request, Response, TabInfo } from '../protocol.js';
 import {
   attach, clickAt, consoleFor, detach, evaluate, insertText, networkFor,
-  pressKey as dispatchKey, screenshot as capture, scrollBy, attachedTabIds,
+  pressKey as dispatchKey, screenshot as capture, scrollBy, attachedTabIds, setFileInputFiles,
 } from './cdp.js';
-import { collectSnapshot, locateRef, type Located } from './snapshot.js';
+import {
+  collectSnapshot, locateRef, markFileInput, unmarkFileInput, type Located, type MarkedInput,
+} from './snapshot.js';
 import { identity, setLabel } from './identity.js';
 import type { PopupReply, PopupRequest } from './messages.js';
 
@@ -249,7 +251,7 @@ async function readPage(args: Operations['readPage']['args']): Promise<Operation
  */
 const MARKS_TAB = new Set<Request['op']>([
   'navigate', 'getPageText', 'readPage', 'evaluate', 'screenshot',
-  'click', 'typeText', 'pressKey', 'scroll', 'consoleMessages', 'networkRequests',
+  'click', 'typeText', 'pressKey', 'scroll', 'uploadFiles', 'consoleMessages', 'networkRequests',
 ]);
 
 /** Tabs already marked, so this costs three API calls per tab and not per call. */
@@ -427,6 +429,9 @@ async function handle(message: Request): Promise<unknown> {
       return { tabId: args.tabId, dx, dy };
     }
 
+    case 'uploadFiles':
+      return uploadFiles(message.args as Operations['uploadFiles']['args']);
+
     case 'consoleMessages': {
       const args = message.args as Operations['consoleMessages']['args'];
       const { attachedNow } = await attach(args.tabId);
@@ -478,6 +483,36 @@ async function handle(message: Request): Promise<unknown> {
     default:
       throw new Error(`unknown op ${String(message.op)}`);
   }
+}
+
+async function uploadFiles(
+  args: Operations['uploadFiles']['args'],
+): Promise<Operations['uploadFiles']['result']> {
+  const { tabId, paths } = args;
+  // Chrome refuses DOM.setFileInputFiles from an extension debugger without this toggle.
+  if (!(await chrome.extension.isAllowedFileSchemeAccess())) {
+    throw new Error(
+      'Chrome only lets an extension hand local files to a page when "Allow access to file URLs" is on '
+      + 'for it. Turn it on for Yoke at chrome://extensions (Details), then retry.');
+  }
+  const mark = crypto.randomUUID();
+  const [marked] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: markFileInput,
+    args: [args.ref ?? null, args.selector ?? null, mark, paths.length],
+  });
+  const found = marked?.result as MarkedInput | undefined;
+  if (!found?.target) {
+    throw new Error(found?.error ?? `nothing came back from tab ${tabId}; Chrome's own pages cannot be driven`);
+  }
+  let files: string[] = [];
+  try {
+    await setFileInputFiles(tabId, `input[data-yoke-upload="${mark}"]`, paths);
+  } finally {
+    const [read] = await chrome.scripting.executeScript({ target: { tabId }, func: unmarkFileInput, args: [mark] });
+    files = (read?.result as string[] | undefined) ?? [];
+  }
+  return { tabId, target: found.target, files };
 }
 
 async function focusRef(tabId: number, ref: string | undefined): Promise<void> {

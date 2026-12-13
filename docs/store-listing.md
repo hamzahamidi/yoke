@@ -80,6 +80,8 @@ the version.
     - Reads page text, and describes interactive elements so a client can act on
       them by name rather than by guessing coordinates
     - Sends real clicks and keystrokes that pages cannot distinguish from yours
+    - Fills file upload fields with local files you name, once you turn on
+      "Allow access to file URLs" for it
     - Screenshots any tab, including one in the background
     - Reports console messages and network requests for tabs it is driving
     - Puts every tab it touches into a visible tab group, so you can always see
@@ -168,15 +170,16 @@ require an in-depth review that will delay publishing". Expect weeks.
     on a schedule, and never on page load. The contents of password fields are
     deliberately excluded from what is reported.
 
-`debugger justification` (676)
+`debugger justification` (760)
 
-    Required for two things an extension cannot do any other way. First, trusted
+    Required for three things an extension cannot do any other way. First, trusted
     input: an event synthesised from a content script arrives at the page with
     isTrusted false and is ignored by many sites, so chrome.debugger is the only
     route to a click or keystroke a page treats as genuine. Second, capturing a
     tab that is not in the foreground, which chrome.tabs.captureVisibleTab cannot
-    do. It also supplies the console messages and network request metadata Yoke
-    reports for a tab being driven. It is attached only to a tab named in a
+    do. Third, setting files on a file input the user names, which page script
+    cannot do. It also supplies the console messages and network request metadata
+    Yoke reports for a tab being driven. It is attached only to a tab named in a
     request, Chrome's own debugging notification is left visible rather than
     suppressed, and the extension exposes an operation to detach on request.
 

@@ -91,7 +91,7 @@ The cells describe the verified versions and their defaults. Flags that change a
 11. Verified empirically: `address()` returns `{"address":"::"}`. Startup runs `lsof -ti:9009 | xargs kill -9`. A second connection silently closes the first.
 12. `@playwright/mcp` does not disable extensions: its default chromium switch list contains `--disable-extensions` and the MCP launch path cancels it through `ignoreDefaultArgs`. It carries none of your extensions because the profile is fresh, not because extensions are off. That is why the extensions half was cut from this row's title.
 13. On chrome-devtools-mcp 1.7.0 the two halves land on mutually exclusive paths: session state needs `--autoConnect`, while the extension tooling is documented as unsupported on `autoConnect`, `browserUrl` and `wsEndpoint` until Chrome 149 and works only over the pipe connection, that is the dedicated profile that holds no user extensions. Yoke and BrowserMCP carry the user's other extensions by construction; BrowserMCP has had to fix breakage from 1Password and LastPass injecting elements into snapshots.
-14. Every operation that drives or reads a tab marks it: `navigate`, `get_page_text`, `read_page`, `find`, `run_javascript`, `screenshot`, `click`, `type_text`, `press_key`, `scroll`, `read_console`, `read_network`, and `open_tab` groups the tab it creates. Deliberately unmarked: `list_tabs`, `list_tab_groups`, `close_tab`, `ping`, `release_tab`, `ungroup_tabs`. The tab group is present in published 0.1.3. Chrome's own "started debugging this browser" banner also appears when the debugger attaches, and yoke does not suppress it. That is Chrome's behaviour rather than a guarantee from either project: it is not stated on Chrome's `chrome.debugger` reference page. The same caveat applies to the BrowserMCP cell.
+14. Every operation that drives or reads a tab marks it: `navigate`, `get_page_text`, `read_page`, `find`, `run_javascript`, `screenshot`, `click`, `type_text`, `press_key`, `scroll`, `file_upload`, `read_console`, `read_network`, and `open_tab` groups the tab it creates. Deliberately unmarked: `list_tabs`, `list_tab_groups`, `close_tab`, `ping`, `release_tab`, `ungroup_tabs`. The tab group is present in published 0.1.3. Chrome's own "started debugging this browser" banner also appears when the debugger attaches, and yoke does not suppress it. That is Chrome's behaviour rather than a guarantee from either project: it is not stated on Chrome's `chrome.debugger` reference page. The same caveat applies to the BrowserMCP cell.
 15. Headed is the default (headless is auto-selected only on Linux with no `DISPLAY`). The server pushes `--disable-blink-features=AutomationControlled`, `--disable-infobars` is in the default switch list, and `--enable-automation` is absent. The indication is structural (a separate window on a separate profile) rather than a badge. What `--extension` does here could not be established from the package, so this row says nothing about it.
 16. chrome-devtools-mcp adds no title change, overlay or badge of its own, and it inherits puppeteer's default args, which contain `--enable-automation` and `--disable-infobars` in the same array. Whether Chrome still draws the infobar with both flags present was not tested, so this row claims nothing either way.
 17. Chrome's `--silent-debugger-extension-api` and force-install via `ExtensionInstallForcelist` both remove the infobar, so in those configurations the answer becomes No. BrowserMCP ships no indicator of its own.
@@ -202,13 +202,13 @@ Clients use different names and locations for their MCP configuration. If you do
 
 ## What it can do
 
-yoke exposes 20 MCP tools. They are grouped here by the job they help with.
+yoke exposes 21 MCP tools. They are grouped here by the job they help with.
 
 | Job | Tools | What they do |
 | --- | --- | --- |
 | Work with tabs | `list_browsers`, `list_tabs`, `list_tab_groups`, `open_tab`, `navigate`, `close_tab`, `group_tabs`, `ungroup_tabs` | See which profiles are connected and every window in each, open background tabs, visit HTTP or HTTPS URLs, close tabs, and manage Chrome tab groups. |
 | Read a page | `get_page_text`, `read_page`, `find`, `screenshot` | Read visible text, describe interactive elements, find a matching element, or capture a foreground or background tab. |
-| Act on a page | `click`, `type_text`, `press_key`, `scroll`, `run_javascript` | Use trusted input by element reference, scroll the page, or evaluate JavaScript in the page's own world. |
+| Act on a page | `click`, `type_text`, `press_key`, `scroll`, `file_upload`, `run_javascript` | Use trusted input by element reference, scroll the page, put local files into a file input, or evaluate JavaScript in the page's own world. |
 | Debug a page | `read_console`, `read_network`, `release_tab` | Read recorded console and network activity, then detach yoke and clear that tab's buffers. |
 
 Any tool that acts on an existing tab requires an explicit `tab_id` obtained from `list_tabs`. There is no active tab default. yoke never acts on whichever tab you happen to be viewing because no tab was named.
@@ -216,6 +216,15 @@ Any tool that acts on an existing tab requires an explicit `tab_id` obtained fro
 `read_page` returns references such as `e1` for interactive elements. `click`, `type_text`, `press_key`, and reference based scrolling use those references. A reference expires when the page navigates or renders the element again, so call `read_page` again when a reference is stale.
 
 `navigate` and `open_tab` accept HTTP and HTTPS URLs. New tabs open in the background unless the caller asks to focus one.
+
+### Uploading files
+
+`file_upload` puts local files into an `<input type="file">` through the DevTools Protocol's `DOM.setFileInputFiles`, and the page receives the same `input` and `change` events a person picking files would cause. Name the input by `ref` (`read_page` lists file inputs with the role `file`, hidden ones included, because most sites hide the real input behind a styled button) or by CSS `selector`. With neither, the page must have exactly one file input. Clicking a file input or an upload button instead opens Chrome's native file dialog, which no tool can close.
+
+Chrome reads the files itself, so their contents never pass through the MCP connection. Two rules apply before anything reaches the browser:
+
+1. Chrome refuses the call unless "Allow access to file URLs" is on for Yoke. Turn it on in the extension's Details page at `chrome://extensions`. Chrome leaves it off for a store install until you do.
+2. The MCP server accepts absolute paths to regular files under your home folder or the system temp folder, after resolving symlinks. It refuses any path that is, or sits inside, a hidden file or folder such as `~/.ssh` or `.env`, and anything under `~/Library` or `~/AppData`, where keychains, cookies and saved logins live. Set `YOKE_UPLOAD_ROOTS` in the server's environment to a list of folders, separated like `PATH`, to replace the home and temp defaults.
 
 ### Several Chrome profiles
 
@@ -251,7 +260,8 @@ The extension requests these permissions:
 | `tabGroups` | List groups, create or reuse them, set their title and colour, and ungroup tabs. | The extension can inspect and change tab grouping in every window. |
 | `nativeMessaging` | Connect to the local host named `io.github.hamzahamidi.yoke`. | The extension can exchange data with a program installed on your computer. |
 | `scripting` | Inject the functions that read visible text, collect interactive elements, and resolve element references. | The extension can read and run code inside allowed pages. |
-| `debugger` | Use the DevTools Protocol for trusted clicks and typing, JavaScript evaluation, background tab screenshots, console messages, and network requests. | The extension gets deep control and inspection access on each tab it attaches to. |
+| `debugger` | Use the DevTools Protocol for trusted clicks and typing, file uploads, JavaScript evaluation, background tab screenshots, console messages, and network requests. | The extension gets deep control and inspection access on each tab it attaches to. |
+| "Allow access to file URLs" (a per-extension toggle, not a manifest permission) | Let `file_upload` hand local files to a page. Off unless you turn it on. | A page can receive files the MCP server's path rule allows. Without it, every other tool still works. |
 | `host_permissions: ["<all_urls>"]` | Let `scripting` work on ordinary sites regardless of host. | The site grant is broad. It is not limited to a list of sites chosen during installation. Per site permission is future work. |
 
 Chrome's own pages and the Chrome Web Store still block page script injection. yoke reports that restriction instead of returning an empty page.
@@ -295,7 +305,8 @@ From a checkout that has not been linked, replace `yoke` with `node dist/cli.js`
 5. Element references expire after navigation or a page render. Console and network history starts when yoke first attaches to that tab, not before.
 6. Screenshots capture the page viewport, not browser chrome such as the address bar or tab strip.
 7. Two different browsers that both run the extension, such as Chrome and Brave, number their tabs independently. A tab id both report is refused rather than routed, because it cannot be sent to both. Two profiles of the same Chrome never collide.
-8. Chrome's internal pages cannot be read or driven. Neither can the Chrome Web Store or the extensions gallery: Chrome refuses both `chrome.scripting` and `chrome.debugger` there, so no extension can automate them, including this one. Editing the store listing is therefore manual. Releases reach the store through its API from CI, as described in `docs/store-listing.md`.
+8. `file_upload` reaches file inputs in the top document only. An input inside an iframe or a shadow root, or one a site creates only when its upload button is clicked, cannot be filled.
+9. Chrome's internal pages cannot be read or driven. Neither can the Chrome Web Store or the extensions gallery: Chrome refuses both `chrome.scripting` and `chrome.debugger` there, so no extension can automate them, including this one. Editing the store listing is therefore manual. Releases reach the store through its API from CI, as described in `docs/store-listing.md`.
 
 ## Uninstall
 

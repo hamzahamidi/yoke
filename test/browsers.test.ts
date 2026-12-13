@@ -32,6 +32,7 @@ interface FakeHost {
   received: string[];
   /** Answer identify with an unknown-op error, as an extension from before it would. */
   legacy?: boolean;
+  uploadReply?: 'files' | 'empty' | 'legacy' | 'refused';
   /** The id the next openTab hands out. Defaults to 900. */
   nextTabId?: number;
 }
@@ -131,6 +132,13 @@ function answer(host: FakeHost, request: { op: string; args?: Record<string, unk
       return ok({ groupId: 7, title: request.args?.['title'] ?? 'Yoke', tabIds: request.args?.['tabIds'] });
     case 'ungroupTabs':
       return ok({ tabIds: request.args?.['tabIds'] });
+    case 'uploadFiles': {
+      const tabId = request.args?.['tabId'];
+      if (host.uploadReply === 'legacy') { return { ok: false, error: 'unknown op uploadFiles', protocol: 1 }; }
+      if (host.uploadReply === 'refused') { return { ok: false, error: 'this page has no file input in its document.', protocol: 1 }; }
+      const files = host.uploadReply === 'empty' ? [] : ['cv.pdf'];
+      return ok({ tabId, target: 'input[type=file]#cv', files });
+    }
     case 'release':
       return ok({ tabId: request.args?.['tabId'], released: host.releaseResult ?? true });
     case 'openTab': {
@@ -511,5 +519,25 @@ test('no browser at all is reported as the extension being unreachable', { skip 
         `${tool} must answer with the unreachable message`,
       );
     }
+  });
+});
+
+test('file_upload reports what the input holds, an empty read-back, a refusal and an old extension', { skip }, async () => {
+  const host = fresh(work);
+  await withHosts([host], async (dir) => {
+    const file = join(dir, '..', 'cv.pdf');
+    writeFileSync(file, 'pdf');
+    const upload = () => call('file_upload', { tab_id: 11, selector: '#cv', paths: [file] });
+
+    assert.match((await upload()).content[0]?.text ?? '', /input\[type=file\]#cv now holds 1 file\(s\): cv\.pdf/);
+    host.uploadReply = 'empty';
+    assert.match((await upload()).content[0]?.text ?? '', /reads back empty/);
+    host.uploadReply = 'refused';
+    const refused = await upload();
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0]?.text ?? '', /no file input/);
+    host.uploadReply = 'legacy';
+    assert.match((await upload()).content[0]?.text ?? '', /predates file_upload/);
+    assert.ok(host.received.includes('uploadFiles'));
   });
 });

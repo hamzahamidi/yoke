@@ -68,6 +68,7 @@ export function collectSnapshot(maxElements: number): RawSnapshot {
       // caller that has to type into it while its value can be withheld.
       // Collapsing it into textbox is what made the value impossible to redact.
       if (type === 'password') { return 'password'; }
+      if (type === 'file') { return 'file'; }
       return 'textbox';
     }
     return 'generic';
@@ -82,7 +83,10 @@ export function collectSnapshot(maxElements: number): RawSnapshot {
 
   for (const element of Array.from(document.querySelectorAll(SELECTOR))) {
     if (elements.length >= maxElements) { break; }
-    if (!visible(element)) { continue; }
+    // A file input is kept even when hidden, because most sites hide the real
+    // one behind a styled button and file_upload is the only way to fill it.
+    const isFile = element.tagName.toLowerCase() === 'input' && (element as HTMLInputElement).type === 'file';
+    if (!isFile && !visible(element)) { continue; }
     index += 1;
     const ref = `e${index}`;
     registry.set(ref, element);
@@ -159,4 +163,50 @@ export function locateRef(ref: string): Located {
     hit,
     ...(hit === 'covered' && top ? { topmost: describe(top) } : {}),
   };
+}
+
+export interface MarkedInput {
+  error?: string;
+  target?: string;
+}
+
+export function markFileInput(ref: string | null, selector: string | null, mark: string, count: number): MarkedInput {
+  const describe = (node: Element): string => {
+    const id = node.id ? '#' + node.id : '';
+    const name = node.getAttribute('name');
+    return 'input[type=file]' + id + (name ? '[name=' + name + ']' : '');
+  };
+  const registry = (window as unknown as { __yokeRefs?: Map<string, Element> }).__yokeRefs;
+  const lookup = (): Element[] => {
+    if (ref !== null) { return [registry?.get(ref)].filter((node): node is Element => node !== undefined); }
+    if (selector !== null) { return [document.querySelector(selector)].filter((node): node is Element => node !== null); }
+    return Array.from(document.querySelectorAll('input[type="file"]'));
+  };
+  let candidates: Element[];
+  try { candidates = lookup(); } catch { return { error: `${JSON.stringify(selector)} is not a valid CSS selector.` }; }
+
+  const [element] = candidates;
+  if (ref !== null && element === undefined) { return { error: `${ref} is not on this page any more. Call read_page again.` }; }
+  if (selector !== null && element === undefined) { return { error: `nothing on the page matches ${JSON.stringify(selector)}.` }; }
+  if (element === undefined) {
+    return { error: 'this page has no file input in its document. Inputs inside an iframe or a shadow root, and ones a site creates only when its button is clicked, are out of reach.' };
+  }
+  if (candidates.length > 1) {
+    return { error: `this page has ${candidates.length} file inputs (${candidates.map(describe).join(', ')}). Name one with ref or selector.` };
+  }
+  const input = element as HTMLInputElement;
+  if (input.tagName.toLowerCase() !== 'input' || input.type !== 'file') {
+    return { error: `${input.tagName.toLowerCase()} is not an <input type="file">.` };
+  }
+  if (input.disabled) { return { error: `${describe(input)} is disabled.` }; }
+  if (count > 1 && !input.multiple) { return { error: `${describe(input)} takes one file, and ${count} were given.` }; }
+  input.dataset['yokeUpload'] = mark;
+  return { target: describe(input) };
+}
+
+export function unmarkFileInput(mark: string): string[] {
+  const input = document.querySelector<HTMLInputElement>(`input[data-yoke-upload="${mark}"]`);
+  if (!input) { return []; }
+  delete input.dataset['yokeUpload'];
+  return Array.from(input.files ?? []).map((file) => file.name);
 }
