@@ -67,7 +67,7 @@ function waitForLoad(tabId: number, timeoutMs: number): Promise<'complete' | 'ti
       clearTimeout(timer);
       resolve(outcome);
     };
-    const listener = (changedId: number, change: chrome.tabs.TabChangeInfo): void => {
+    const listener = (changedId: number, change: chrome.tabs.OnUpdatedInfo): void => {
       if (changedId === tabId && change.status === 'complete') { finish('complete'); }
     };
     const timer = setTimeout(() => finish('timeout'), timeoutMs);
@@ -105,11 +105,21 @@ const DEFAULT_GROUP_TITLE = 'yoke';
  * identical `Claude (MCP)` pills in the tab strip with no way to tell them
  * apart. Safe to do freely because nothing addresses a tab through its group.
  */
+type GroupColor = `${chrome.tabGroups.Color}`;
+
+function nonEmpty(ids: number[], operation: string): [number, ...number[]] {
+  const [first, ...rest] = ids;
+  if (first === undefined) {
+    throw new Error(`${operation} needs at least one tab id`);
+  }
+  return [first, ...rest];
+}
+
 async function ensureGroup(
-  tabIds: number[],
+  tabIds: [number, ...number[]],
   title: string,
   windowId: number,
-  color?: chrome.tabGroups.ColorEnum,
+  color?: GroupColor,
 ): Promise<{ groupId: number; title: string }> {
   // Scoped to one window because a group lives in one: a TabGroup carries a
   // single windowId. A query by title alone can match a group in a different
@@ -126,7 +136,7 @@ async function ensureGroup(
     : await chrome.tabs.group({ tabIds, groupId: found.id });
   await chrome.tabGroups.update(groupId, {
     title,
-    ...(color === undefined ? {} : { color }),
+    ...(color === undefined ? {} : { color: color as chrome.tabGroups.Color }),
   });
   const group = await chrome.tabGroups.get(groupId);
   return { groupId, title: group.title ?? title };
@@ -461,17 +471,17 @@ async function handle(message: Request): Promise<unknown> {
           + 'holds tabs from one window. Group them a window at a time.');
       }
       const group = await ensureGroup(
-        args.tabIds,
+        nonEmpty(args.tabIds, 'groupTabs'),
         args.title ?? DEFAULT_GROUP_TITLE,
         first.windowId,
-        args.color as chrome.tabGroups.ColorEnum | undefined,
+        args.color as GroupColor | undefined,
       );
       return { groupId: group.groupId, title: group.title, tabIds: args.tabIds };
     }
 
     case 'ungroupTabs': {
       const args = message.args as Operations['ungroupTabs']['args'];
-      await chrome.tabs.ungroup(args.tabIds);
+      await chrome.tabs.ungroup(nonEmpty(args.tabIds, 'ungroupTabs'));
       return { tabIds: args.tabIds };
     }
 
