@@ -21,7 +21,7 @@ import { ask, ExtensionUnavailable, NOT_CONNECTED } from './socket-client.js';
 import { RefusedPath, vetUploadPaths } from './upload-paths.js';
 
 export const SERVER_NAME = 'yoke';
-export const SERVER_VERSION = '0.1.12';
+export const SERVER_VERSION = '0.1.13';
 export const PROTOCOL_VERSION = '2024-11-05';
 
 /**
